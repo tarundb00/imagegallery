@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Responsive Image Gallery — Lightbox + Filters</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --card:#0b1220;
+    --accent:#06b6d4;
+    --muted:#98a2b3;
+    --gap:16px;
+    --radius:12px;
+    --transition:300ms cubic-bezier(.2,.9,.3,1);
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial;
+    background:linear-gradient(180deg,var(--bg),#061021 120%);
+    color:#e6eef8;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    padding:24px;
+  }
+
+  header{
+    display:flex;
+    gap:12px;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:18px;
+  }
+  h1{font-size:1.1rem;margin:0}
+  p.lead{margin:0;color:var(--muted);font-size:0.9rem}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{
+    background:transparent;border:1px solid rgba(255,255,255,0.06);
+    color:inherit;padding:8px 12px;border-radius:10px;font-size:0.9rem;
+    cursor:pointer;transition:all var(--transition);backdrop-filter: blur(6px);
+  }
+  .btn:hover{transform:translateY(-3px);border-color:rgba(255,255,255,0.12)}
+  .btn.active{background:linear-gradient(90deg,var(--accent),#3b82f6);color:#031026;border-color:transparent;box-shadow:0 6px 18px rgba(8,10,20,0.6)}
+
+
+  .gallery{
+    display:grid;
+    gap:var(--gap);
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    margin-top:18px;
+  }
+
+  @media (max-width:1100px){ .gallery{grid-template-columns: repeat(3, minmax(0,1fr));} }
+  @media (max-width:760px){ .gallery{grid-template-columns: repeat(2, minmax(0,1fr));} }
+  @media (max-width:420px){ .gallery{grid-template-columns: repeat(1, minmax(0,1fr));} }
+
+  .card{
+    position:relative;
+    border-radius:var(--radius);
+    overflow:hidden;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.05));
+    box-shadow: 0 6px 18px rgba(2,6,23,0.6);
+    cursor:zoom-in;
+    transition: transform var(--transition), box-shadow var(--transition);
+  }
+  .card:focus-within, .card:hover{
+    transform: translateY(-6px) scale(1.01);
+    box-shadow: 0 18px 40px rgba(2,6,23,0.8);
+  }
+
+  .thumb{
+    display:block;width:100%;height:220px;object-fit:cover;
+    transition: transform var(--transition), filter var(--transition);
+    will-change:transform,filter;
+  }
+
+
+  .meta{
+    position:absolute;inset:auto 0 0 0;padding:10px 12px;background:linear-gradient(0deg,rgba(0,0,0,0.55),rgba(0,0,0,0.15));
+    color:#fff;font-size:0.9rem;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .tag{
+    font-size:0.8rem;padding:6px 8px;border-radius:999px;background:rgba(0,0,0,0.4);
+    border:1px solid rgba(255,255,255,0.04);
+  }
+
+
+  .modal{
+    position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:rgba(2,6,23,0.75);backdrop-filter: blur(6px);opacity:0;pointer-events:none;transition:opacity 220ms ease;
+  }
+  .modal.open{opacity:1;pointer-events:auto}
+
+  .lightbox{
+    width:min(92vw,1100px);height:min(86vh,720px);
+    background:linear-gradient(180deg,#07122a,#041226);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;
+    box-shadow: 0 30px 80px rgba(2,6,23,0.9);
+  }
+  .lightbox img{
+    width:100%;height:100%;object-fit:contain;border-radius:8px;max-height:calc(86vh - 120px);
+    transition: transform var(--transition);
+  }
+
+  .lightbox .toolbar{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+
+  .lightbox .nav{
+    display:flex;gap:10px;align-items:center;
+  }
+  .icon-btn{
+    border:0;background:transparent;color:inherit;font-size:1.05rem;padding:10px;border-radius:8px;cursor:pointer;
+  }
+  .icon-btn:hover{transform:translateY(-3px)}
+
+  .caption{color:var(--muted);font-size:0.9rem}
+
+
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  @media (max-width:480px){
+    .thumb{height:180px}
+    .lightbox{padding:12px}
+  }
+
+  .f-grayscale img{filter:grayscale(1)}
+  .f-sepia img{filter:sepia(0.35) saturate(1.05)}
+  .f-bright img{filter:brightness(1.08) contrast(1.03)}
+  .f-none img{filter:none}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Responsive Image Gallery</h1>
+    <p class="lead">Click any image for lightbox. Use filters, next / prev, and keyboard arrows.</p>
+  </div>
+
+  <div class="controls" role="toolbar" aria-label="Gallery controls">
+    <div class="filters" id="categoryControls" aria-label="Categories">
+    </div>
+    <div style="display:flex;gap:8px;margin-left:8px;">
+      <button class="btn" id="filterNone">All</button>
+      <button class="btn" id="applyGrayscale">Grayscale</button>
+      <button class="btn" id="applySepia">Sepia</button>
+      <button class="btn" id="applyBright">Bright</button>
+      <button class="btn" id="clearFilter">Clear Filter</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="gallery" id="gallery" aria-live="polite">
+  </section>
+</main>
+
+<div id="modal" class="modal" role="dialog" aria-hidden="true" aria-label="Image viewer">
+  <div class="lightbox" role="document">
+    <div class="toolbar">
+      <div class="nav">
+        <button class="icon-btn" id="prevBtn" title="Previous (←)" aria-label="Previous image">◀</button>
+        <button class="icon-btn" id="nextBtn" title="Next (→)" aria-label="Next image">▶</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="caption" id="lightboxCaption"></span>
+        <button class="btn" id="closeBtn" aria-label="Close viewer">Close ✕</button>
+      </div>
+    </div>
+
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;">
+      <img id="lightboxImage" src="" alt="">
+    </div>
+  </div>
+</div>
+<script>
+const IMAGES = [
+  { id:1, src:'./1.jpeg', title:'Mountain mist', categories:['nature','mountain'] },
+  { id:2, src:'./4.jpeg', title:'Sunset ocean', categories:['nature','ocean'] },
+  { id:3, src:'./5.jpeg', title:'City lights', categories:['city','night'] },
+  { id:4, src:'./6.jpeg', title:'Forest path', categories:['nature','forest'] },
+  { id:5, src:'./7.jpeg', title:'Desert curve', categories:['nature','desert'] },
+  { id:6, src:'./8.jpeg', title:'Modern building', categories:['city','architecture'] },
+  { id:7, src:'./9.jpeg', title:'Street cafe', categories:['city','food'] },
+  { id:8, src:'./10.jpeg', title:'Snow ridge', categories:['nature','snow','mountain'] },
+  { id:9, src:'./3.jpeg', title:'Colorful mural', categories:['art','city'] },
+  { id:10, src:'./2.jpeg', title:'Calm lake', categories:['nature','water'] }
+];
+
+
+const galleryEl = document.getElementById('gallery');
+const categoryControls = document.getElementById('categoryControls');
+
+let state = {
+  index: 0, 
+  visibleImages: IMAGES.slice(),
+  currentFilterClass: 'f-none'
+};
+
+function uniqueCategories(images){
+  const s = new Set();
+  images.forEach(i => i.categories.forEach(c => s.add(c)));
+  return Array.from(s).sort();
+}
+
+function renderCategoryButtons(){
+  const cats = uniqueCategories(IMAGES);
+  categoryControls.innerHTML = '';
+  const allBtn = document.createElement('button');
+  allBtn.className='btn active';
+  allBtn.textContent='All';
+  allBtn.onclick = ()=>{ filterByCategory(null, allBtn) };
+  categoryControls.appendChild(allBtn);
+
+  cats.forEach(cat=>{
+    const btn = document.createElement('button');
+    btn.className='btn';
+    btn.textContent = cat;
+    btn.onclick = ()=> filterByCategory(cat, btn);
+    categoryControls.appendChild(btn);
+  });
+}
+
+function filterByCategory(cat, btnEl){
+ 
+  Array.from(categoryControls.children).forEach(b => b.classList.remove('active'));
+  btnEl.classList.add('active');
+
+  if(!cat){
+    state.visibleImages = IMAGES.slice();
+  } else {
+    state.visibleImages = IMAGES.filter(i => i.categories.includes(cat));
+  }
+  state.index = 0;
+  renderGallery();
+}
+
+function renderGallery(){
+  galleryEl.innerHTML = '';
+  galleryEl.classList.remove('f-grayscale','f-sepia','f-bright','f-none');
+  galleryEl.classList.add(state.currentFilterClass);
+
+  state.visibleImages.forEach((imgObj, idx) => {
+    const card = document.createElement('figure');
+    card.className='card';
+    card.tabIndex = 0;
+    card.setAttribute('data-index', idx);
+    card.setAttribute('aria-label', imgObj.title + ' — click to open');
+    card.innerHTML = `
+      <img class="thumb" loading="lazy" src="${imgObj.src}" alt="${imgObj.title}">
+      <figcaption class="meta">
+        <span class="title">${imgObj.title}</span>
+        <span class="tag">${imgObj.categories[0] ?? 'uncategorized'}</span>
+      </figcaption>
+    `;
+    card.addEventListener('click', ()=> openLightbox(idx));
+    card.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') openLightbox(idx) });
+    galleryEl.appendChild(card);
+  });
+
+  if(state.visibleImages.length===0){
+    galleryEl.innerHTML = `<div style="color:var(--muted);padding:30px;background:rgba(255,255,255,0.02);border-radius:10px">No images in this category.</div>`;
+  }
+}
+
+document.getElementById('applyGrayscale').addEventListener('click', ()=> {
+  state.currentFilterClass='f-grayscale'; renderGallery();
+});
+document.getElementById('applySepia').addEventListener('click', ()=> {
+  state.currentFilterClass='f-sepia'; renderGallery();
+});
+document.getElementById('applyBright').addEventListener('click', ()=> {
+  state.currentFilterClass='f-bright'; renderGallery();
+});
+document.getElementById('clearFilter').addEventListener('click', ()=> {
+  state.currentFilterClass='f-none'; renderGallery();
+});
+document.getElementById('filterNone').addEventListener('click', ()=> {
+ 
+  state.currentFilterClass='f-none';
+  renderCategoryButtons();
+
+  filterByCategory(null, categoryControls.firstElementChild);
+});
+const modal = document.getElementById('modal');
+const lbImage = document.getElementById('lightboxImage');
+const lbCaption = document.getElementById('lightboxCaption');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const closeBtn = document.getElementById('closeBtn');
+
+function openLightbox(idx){
+  state.index = idx;
+  updateLightbox();
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden','false');
+  document.body.style.overflow='hidden';
+}
+
+function closeLightbox(){
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden','true');
+  document.body.style.overflow='';
+  lbImage.src = '';
+}
+
+function updateLightbox(){
+  const imgObj = state.visibleImages[state.index];
+  if(!imgObj) return;
+  lbImage.src = imgObj.src + '&fm=jpg'; 
+  lbImage.alt = imgObj.title;
+  lbCaption.textContent = `${imgObj.title} • ${imgObj.categories.join(', ')}`;
+}
+
+function showNext(){
+  if(state.visibleImages.length===0) return;
+  state.index = (state.index + 1) % state.visibleImages.length;
+  updateLightbox();
+}
+function showPrev(){
+  if(state.visibleImages.length===0) return;
+  state.index = (state.index - 1 + state.visibleImages.length) % state.visibleImages.length;
+  updateLightbox();
+}
+
+nextBtn.addEventListener('click', showNext);
+prevBtn.addEventListener('click', showPrev);
+closeBtn.addEventListener('click', closeLightbox);
+
+
+modal.addEventListener('click', (e)=>{
+  if(e.target === modal) closeLightbox();
+});
+
+window.addEventListener('keydown', (e)=>{
+  if(modal.classList.contains('open')){
+    if(e.key === 'ArrowRight') showNext();
+    if(e.key === 'ArrowLeft') showPrev();
+    if(e.key === 'Escape') closeLightbox();
+  }
+});
+
+let touchStartX = 0, touchEndX = 0;
+lbImage.addEventListener('touchstart',(e)=>{ touchStartX = e.changedTouches[0].screenX; });
+lbImage.addEventListener('touchend',(e)=>{ 
+  touchEndX = e.changedTouches[0].screenX;
+  if(touchEndX - touchStartX > 40) showPrev();
+  if(touchStartX - touchEndX > 40) showNext();
+});
+
+renderCategoryButtons();
+renderGallery();
+</script>
+</body>
+</html>
